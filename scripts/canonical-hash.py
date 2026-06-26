@@ -47,7 +47,10 @@ from pathlib import Path
 __version__ = "0.1.0-reference"
 
 EXCLUDED_PREFIXES = ("_CodeSignature/",)
-EXCLUDED_SUFFIXES = ("/CodeResources", ".notarization")
+# /signature + /signing.key.pub: the detached author attestation, added by the
+# private key AFTER the build — excluding them makes a SIGNED published bundle hash
+# identically to an UNSIGNED rebuild (kept in sync with rave's canonical-hash tool).
+EXCLUDED_SUFFIXES = ("/CodeResources", ".notarization", "/signature", "/signing.key.pub")
 
 MACHO_MAGICS = (
     b"\xfe\xed\xfa\xce",
