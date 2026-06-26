@@ -47,10 +47,18 @@ build() {
     local out_root="$1" scratch="$2"
     export SOURCE_DATE_EPOCH=0 LANG=C LC_ALL=C TZ=UTC MACOSX_DEPLOYMENT_TARGET=13.0
 
+    # rave's hermetic vetter (MACCRAB_HERMETIC=1) already runs this whole build in
+    # a no-network Seatbelt sandbox. macOS forbids a nested sandbox_apply, so
+    # SwiftPM must not wrap manifest evaluation in its own sandbox — disable it
+    # there. Outside that vetter the flag is empty and SwiftPM sandboxes normally.
+    # (Plain string, not an array: bash 3.2 on macOS errors on an empty "${a[@]}".)
+    local sandbox_flag=""
+    [ "${MACCRAB_HERMETIC:-}" = "1" ] && sandbox_flag="--disable-sandbox"
+
     rm -rf "$scratch"
-    swift build -c release --product "$BIN_NAME" --scratch-path "$scratch" >&2
+    swift build -c release --product "$BIN_NAME" --scratch-path "$scratch" $sandbox_flag >&2
     local bin_dir bin
-    bin_dir="$(swift build -c release --product "$BIN_NAME" --scratch-path "$scratch" --show-bin-path)"
+    bin_dir="$(swift build -c release --product "$BIN_NAME" --scratch-path "$scratch" $sandbox_flag --show-bin-path)"
     bin="$bin_dir/$BIN_NAME"
     [ -x "$bin" ] || { echo "error: binary not found at $bin" >&2; exit 1; }
 
