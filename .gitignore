@@ -1,0 +1,9 @@
+.build/
+.build-verify-*/
+dist/
+.verify-*/
+*.maccrabplugin.zip
+# NEVER commit private signing keys.
+keys/
+*.key
+.DS_Store

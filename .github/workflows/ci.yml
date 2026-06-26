@@ -1,0 +1,96 @@
+# CI for the login-items-lite reference plugin. Runs the same self-vetting an
+# author is expected to pass BEFORE submitting to the rave catalog:
+#   1. build + unit tests
+#   2. manifest validates against the published rave schema v1
+#   3. SPDX header hygiene (rave Stage 2 checks this)
+#   4. reproducible build (two clean builds → identical canonical hash)
+#   5. adversarial fixtures present (rave Stage 4a expects >= 5)
+#
+# Every Action is pinned by full commit SHA (the same pins rave uses).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: build + test (macOS)
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: swift build (release)
+        run: swift build -c release
+
+      - name: swift test
+        run: swift test
+
+  manifest-and-hygiene:
+    name: manifest schema + SPDX hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Validate manifest.json against rave schema v1
+        run: |
+          set -e
+          pip install jsonschema
+          curl -fsSL -o manifest-schema.json https://rave.maccrab.com/schemas/manifest.json
+          python3 -c "import json, jsonschema; \
+            jsonschema.validate(json.load(open('manifest.json')), \
+                                json.load(open('manifest-schema.json'))); \
+            print('manifest.json validates against schema v1')"
+
+      - name: Reject the reserved com.maccrab.* namespace
+        run: |
+          set -e
+          ID=$(python3 -c 'import json;print(json.load(open("manifest.json"))["id"])')
+          case "$ID" in
+            com.maccrab.*) echo "::error::id $ID is in the reserved com.maccrab.* namespace (hard-rejected)"; exit 1 ;;
+            *) echo "namespace ok: $ID" ;;
+          esac
+
+      - name: SPDX header on every .swift file (rave Stage 2 hygiene)
+        run: |
+          set -e
+          MISSING=0
+          while IFS= read -r f; do
+            if ! head -n 3 "$f" | grep -q 'SPDX-License-Identifier: Apache-2.0'; then
+              echo "::error file=$f::missing SPDX-License-Identifier: Apache-2.0 header"
+              MISSING=1
+            fi
+          done < <(find Sources Tests -name '*.swift')
+          [ "$MISSING" -eq 0 ] && echo "all .swift files carry the SPDX header"
+
+  reproducible-build:
+    name: reproducible build
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Two clean builds → identical canonical hash
+        run: ./scripts/package-plugin.sh --verify
+
+  adversarial-fixtures:
+    name: adversarial fixtures present
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Require >= 5 adversarial fixtures (rave Stage 4a)
+        run: |
+          set -e
+          COUNT=$(find Tests/adversarial -name '*.sh' | wc -l | tr -d ' ')
+          echo "found ${COUNT} adversarial fixtures"
+          [ "$COUNT" -ge 5 ] || { echo "::error::need >= 5 adversarial fixtures, found ${COUNT}"; exit 1; }

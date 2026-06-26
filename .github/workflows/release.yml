@@ -1,0 +1,54 @@
+# Release workflow for the login-items-lite reference plugin.
+#
+# Triggered on a v* tag. It builds the UNSIGNED bundle reproducibly and prints
+# the canonical hash — but it does NOT sign and does NOT attach an asset
+# automatically, because the AUTHOR signs locally with a private key that must
+# never enter CI. The intended flow:
+#
+#   1. locally: scripts/package-plugin.sh && scripts/sign-plugin.sh
+#   2. locally: gh release create vX.Y.Z dist/<id>-vX.Y.Z.maccrabplugin.zip
+#   3. this workflow (on the tag) independently rebuilds + prints the canonical
+#      hash so the value you put in the catalog entry is reproducible from CI too.
+#
+# Every Action is pinned by full commit SHA.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  canonical-hash:
+    name: reproducible canonical hash for the tag
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Confirm tag matches manifest version
+        run: |
+          set -e
+          TAG="${GITHUB_REF_NAME#v}"
+          MAN=$(python3 -c 'import json;print(json.load(open("manifest.json"))["version"])')
+          [ "$TAG" = "$MAN" ] || { echo "::error::tag v$TAG != manifest version $MAN"; exit 1; }
+          echo "tag matches manifest version: $MAN"
+
+      - name: Build unsigned bundle + canonical hash
+        run: |
+          set -e
+          ./scripts/package-plugin.sh
+          ZIP=$(find dist -name '*.maccrabplugin.zip' | head -1)
+          HASH=$(python3 scripts/canonical-hash.py "$ZIP")
+          {
+            echo "## Reproducible canonical hash"
+            echo
+            echo "- Artifact: \`$(basename "$ZIP")\`"
+            echo "- canonical_tree_sha256: \`${HASH}\`"
+            echo
+            echo "Sign locally with scripts/sign-plugin.sh, attach the signed zip to the"
+            echo "GitHub Release, and put this canonical hash in your catalog submission."
+          } >> "${GITHUB_STEP_SUMMARY}"
