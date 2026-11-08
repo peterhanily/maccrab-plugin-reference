@@ -27,8 +27,13 @@ specific data source into structured records, one record per item found.
 
 It reads the **plist metadata** of each job (`Label`, `Program` /
 `ProgramArguments`, `RunAtLoad`, `Disabled`) and the resolved program's
-**code-signing status**. It reads **nothing else** — no user content, no file
-bodies, no databases.
+**code-signing status**. It reads no user content, no databases, and no file
+bodies other than what the signature check needs.
+
+> The signature check opens each resolved program file by path. Those files
+> usually live outside the two declared directories (for example under
+> `/Library/Application Support`), so the manifest's read set does not cover
+> them. A program the collector cannot open reports `unknown`.
 
 > Scope note: per-user agents under `~/Library/LaunchAgents` are intentionally
 > **out of scope** for this reference. Keeping the read surface to two
@@ -46,7 +51,7 @@ One artifact per item, content type `login.item`:
 | `label` | launchd `Label` (or filename) | `com.example.updater` |
 | `program` | resolved program path | `/Library/Application Support/Example/updater` |
 | `enabled` | `RunAtLoad && !Disabled` (best-effort) | `true` |
-| `codesign` | signing verdict | `apple-system`, `developer-id`, `adhoc`, `unsigned`, `script`, `unknown` |
+| `codesign` | signing verdict: `apple-system` and `developer-id` each require the matching code requirement (`anchor apple`, or the Developer ID Application chain); any other valid signature is `unknown` | `apple-system`, `developer-id`, `adhoc`, `unsigned`, `script`, `unknown` |
 | `teamID` | signing Team ID (Developer ID only) | `ABCDE12345` |
 
 The emitted content type (`login.item`) matches what the catalog entry's
@@ -71,7 +76,7 @@ two read paths.
 
 | Capability | Value | Why |
 |---|---|---|
-| `fileReadSubpaths` | `/Library/LaunchAgents`, `/Library/LaunchDaemons` | the only thing it reads |
+| `fileReadSubpaths` | `/Library/LaunchAgents`, `/Library/LaunchDaemons` | the job definitions (see the note on signature checks above) |
 | `fileWriteSubpaths` | `[]` | writes nothing but stdout |
 | `networkConnectAllowlist` | `[]` | never opens a socket |
 | `processExecPaths` | `[]` | **never spawns a process** |
@@ -155,8 +160,9 @@ rebuilds your source and canonical-hashes it.
 First time only, generate an Ed25519 keypair with rave's helper:
 
 ```bash
-# Fetch the helper (or use your own raw-Ed25519 keygen):
-curl -O https://rave.maccrab.com/tools/generate-ed25519-keypair.py
+# Fetch the helper from the public submissions repo, pinned to a commit
+# (or use your own raw-Ed25519 keygen):
+curl -fsSLO https://raw.githubusercontent.com/peterhanily/maccrab-rave-submissions/82612e4587a5a1a3d7379870211e38ae1ea818f3/tools/generate-ed25519-keypair.py
 python3 generate-ed25519-keypair.py login-items-lite
 #   login-items-lite.key          32-byte raw private  (KEEP SECRET, chmod 0600)
 #   login-items-lite.pub          32-byte raw public

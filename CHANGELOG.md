@@ -4,6 +4,26 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The code-sign verdict no longer trusts a signature for what it carries: a
+  valid seal with no Team ID was reported as `apple-system`, and any Team ID as
+  `developer-id`. `apple-system` now requires `anchor apple` and `developer-id`
+  the Developer ID Application certificate chain; other valid signatures, such
+  as Mac App Store, Apple Development, TestFlight, enterprise and self-signed
+  ones, are `unknown`.
+- The README's keypair-helper download pointed at a URL that returns 404; it now
+  fetches a pinned commit from the public submissions repository.
+- SECURITY.md named a reporting address that the repository does not show; it
+  now gives the address.
+
+### Changed
+
+- CI and the release workflow run on `macos-15`; GitHub retired the `macos-14`
+  runners on 2 November 2026.
+
 ## [0.1.0] - 2026-06-26
 
 ### Added
@@ -25,4 +45,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Unit tests (pure scan logic + host adapter, including a no-leak test) and five
   adversarial containment fixtures under `Tests/adversarial/`.
 
-[0.1.0]: https://github.com/example/maccrab-plugin-reference/releases/tag/v0.1.0
+[Unreleased]: https://github.com/peterhanily/maccrab-plugin-reference/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/peterhanily/maccrab-plugin-reference/releases/tag/v0.1.0

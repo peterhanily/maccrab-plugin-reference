@@ -25,12 +25,15 @@ public enum LoginItemDomain: String, Codable, Equatable, CaseIterable {
 /// the verdict + (when present) the signing Team ID, never the signature blob.
 public struct CodesignVerdict: Codable, Equatable {
     public enum Kind: String, Codable, Equatable {
-        case appleSystem = "apple-system"   // Apple platform / linker-signed binary
-        case developerID = "developer-id"   // third-party Team ID, signature verified
+        case appleSystem = "apple-system"   // signed by Apple itself (anchor apple)
+        case developerID = "developer-id"   // Developer ID Application chain verified; teamID set
         case adhoc                          // ad-hoc signature (no identity)
         case unsigned                       // a Mach-O that is not signed at all
         case script                         // resolved program is not a Mach-O (script/other)
-        case unknown                        // could not determine / present-but-unverifiable / missing
+        case unknown                        // could not determine / unverifiable / missing, or a
+                                            // valid signature that meets neither the Apple nor the
+                                            // Developer ID requirement (Mac App Store, Apple
+                                            // Development, TestFlight, enterprise, self-signed)
     }
 
     public let kind: Kind

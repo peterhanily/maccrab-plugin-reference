@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import XCTest
+import Security
 @testable import LoginItemsKit
 
 final class ScannerTests: XCTestCase {
@@ -75,6 +76,28 @@ final class ScannerTests: XCTestCase {
         XCTAssertEqual(byLabel["com.sketchy.persist"]?.kind, .unsigned)
         XCTAssertEqual(byLabel["com.example.updater"]?.kind, .developerID)
         XCTAssertEqual(byLabel["com.example.updater"]?.teamID, "ABCDE12345")
+    }
+
+    func testTeamIDAloneDoesNotEstablishDeveloperID() {
+        XCTAssertEqual(verifiedSigningVerdict(flags: 0, teamID: "EXAMPLE1234",
+            satisfies: { _ in false }).kind, .unknown)
+        let genuine = verifiedSigningVerdict(flags: 0, teamID: "EXAMPLE1234",
+            satisfies: { $0 == developerIDApplicationRequirement })
+        XCTAssertEqual(genuine.kind, .developerID)
+        XCTAssertEqual(genuine.teamID, "EXAMPLE1234")
+        XCTAssertEqual(verifiedSigningVerdict(flags: 0, teamID: nil,
+            satisfies: { $0 == developerIDApplicationRequirement }).kind, .unknown)
+        XCTAssertEqual(verifiedSigningVerdict(flags: 0, teamID: nil,
+            satisfies: { $0 == "anchor apple" }).kind, .appleSystem)
+        XCTAssertEqual(verifiedSigningVerdict(flags: 2, teamID: "EXAMPLE1234",
+            satisfies: { _ in true }).kind, .adhoc)
+        // A valid seal with no Team ID and no Apple anchor (e.g. a self-signed
+        // certificate) is not Apple's.
+        XCTAssertEqual(verifiedSigningVerdict(flags: 0, teamID: nil,
+            satisfies: { _ in false }).kind, .unknown)
+        var compiled: SecRequirement?
+        XCTAssertEqual(SecRequirementCreateWithString(developerIDApplicationRequirement as CFString,
+            [], &compiled), errSecSuccess)
     }
 
     func testReportIsDeterministic() throws {

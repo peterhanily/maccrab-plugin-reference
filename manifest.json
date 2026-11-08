@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "schemaVersion": 1,
   "kind": "collector",
-  "description": "Read-only, network-denied, all-metadata collector. Enumerates system launchd jobs in /Library/LaunchDaemons and /Library/LaunchAgents and emits one record per item: label, program path, enabled state (RunAtLoad && !Disabled), and code-sign verdict + Team ID. Reads plist metadata only; never file contents. No subprocess, no writes, no network.",
+  "description": "Read-only, network-denied, all-metadata collector. Enumerates system launchd jobs in /Library/LaunchDaemons and /Library/LaunchAgents and emits one record per item: label, program path, enabled state (RunAtLoad && !Disabled), and code-sign verdict + Team ID. Reads plist metadata, and each program file only to check its signature; emits no file contents. No subprocess, no writes, no network.",
   "fileReadSubpaths": [
     "/Library/LaunchAgents",
     "/Library/LaunchDaemons"

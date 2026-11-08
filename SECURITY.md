@@ -7,11 +7,10 @@ capabilities — please report it.
 
 ## Reporting a vulnerability
 
-- **Preferred:** open a private security advisory via GitHub
-  ("Security" → "Report a vulnerability") on this repository.
-- **Email:** if you cannot use GitHub advisories, email the maintainer at the
-  address in the repository's metadata. Include a description, reproduction
-  steps, and the affected version.
+- **Email (preferred):** [maccrab@peterhanily.com](mailto:maccrab@peterhanily.com).
+  Include a description, reproduction steps, and the affected version.
+- **GitHub:** open a private security advisory ("Security" → "Report a
+  vulnerability") on this repository.
 
 Please do **not** open a public issue for an undisclosed vulnerability.
 
@@ -23,8 +22,10 @@ mitigation plan within 30 days for confirmed issues.
 In scope:
 
 - A way for the binary to read, write, connect, or execute beyond what
-  `manifest.json` declares (the App Sandbox should refuse this at runtime — a
-  bypass is a serious finding).
+  `manifest.json` declares (MacCrab runs third-party Tier B plugins in a
+  deny-by-default sandbox built from the manifest, with declared files served
+  through a host broker, so this should be refused at runtime — a bypass is a
+  serious finding).
 - A path by which the collector leaks file contents or secrets into an emitted
   record (it is designed to emit metadata only).
 - A reproducibility break: the released artifact does not rebuild from the tagged

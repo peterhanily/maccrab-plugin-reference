@@ -12,8 +12,10 @@ import Security
 // the live code-sign check does NOT shell out to /usr/bin/codesign (that would
 // need a process-exec capability we deliberately do not request). Instead it
 // reads the Mach-O magic directly and validates the signature in-process via
-// SecStaticCode (no fork). The only capability this file uses is reading the
-// two declared launchd directories — matching the manifest exactly.
+// SecStaticCode (no fork). It reads the two declared launchd directories and,
+// for the signature check, opens each resolved program file by path; the
+// manifest's read set does not cover those files, and a program it cannot
+// open reports `unknown`.
 
 extension SystemProbes {
     public static var live: SystemProbes {
@@ -138,30 +140,36 @@ private func liveCodesign(_ path: String) -> CodesignVerdict {
         return CodesignVerdict(kind: .unknown)
     }
 
-    // The Security module does not surface these code-signing flag bits as Swift
-    // symbols here, so define the documented values (cs_blobs.h CS_* flags).
-    let csAdhoc: UInt32 = 0x0000_0002          // CS_ADHOC
-    let csPlatformBinary: UInt32 = 0x0400_0000 // CS_PLATFORM_BINARY
-
-    // Ad-hoc signatures have the adhoc flag set in kSecCodeInfoFlags.
-    if let flags = info[kSecCodeInfoFlags as String] as? UInt32,
-       (flags & csAdhoc) != 0 {
-        return CodesignVerdict(kind: .adhoc)
+    return verifiedSigningVerdict(flags: info[kSecCodeInfoFlags as String] as? UInt32 ?? 0,
+        teamID: info[kSecCodeInfoTeamIdentifier as String] as? String) { requirement in
+        var compiled: SecRequirement?
+        guard SecRequirementCreateWithString(requirement as CFString, [], &compiled) == errSecSuccess,
+              let compiled else { return false }
+        return SecStaticCodeCheckValidity(code, [], compiled) == errSecSuccess
     }
-
-    let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String
-    // Apple platform binaries carry the platform flag (no third-party Team ID).
-    if let flags = info[kSecCodeInfoFlags as String] as? UInt32,
-       (flags & csPlatformBinary) != 0 {
-        return CodesignVerdict(kind: .appleSystem)
-    }
-    if let teamID, !teamID.isEmpty {
-        return CodesignVerdict(kind: .developerID, teamID: teamID)
-    }
-    // Valid signature, no Team ID, not flagged platform: an Apple-authority
-    // binary without a Team ID (e.g. some system tools). Treat as Apple-system.
-    return CodesignVerdict(kind: .appleSystem)
     #else
     return CodesignVerdict(kind: .unknown)
     #endif
+}
+
+// Apple TN3127: the Apple anchor and both certificate OIDs distinguish a
+// Developer ID Application certificate from development, App Store, installer
+// and arbitrary certificates that merely carry a Team ID.
+let developerIDApplicationRequirement = "anchor apple generic "
+    + "and certificate 1[field.1.2.840.113635.100.6.2.6] exists "
+    + "and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+
+/// Classifies a signature whose seal has already validated. A valid seal says
+/// nothing about who signed (a self-signed certificate seals fine), and any
+/// certificate can carry a Team ID, so each trusted verdict must satisfy its
+/// code requirement. Everything else is `.unknown`. Revocation is not checked:
+/// that needs the network, which this collector does not have.
+func verifiedSigningVerdict(flags: UInt32, teamID: String?,
+                           satisfies: (String) -> Bool) -> CodesignVerdict {
+    if flags & 0x0000_0002 != 0 { return CodesignVerdict(kind: .adhoc) }   // CS_ADHOC
+    if satisfies("anchor apple") { return CodesignVerdict(kind: .appleSystem) }
+    guard let teamID, !teamID.isEmpty, satisfies(developerIDApplicationRequirement) else {
+        return CodesignVerdict(kind: .unknown)
+    }
+    return CodesignVerdict(kind: .developerID, teamID: teamID)
 }
